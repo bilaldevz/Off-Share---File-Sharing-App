@@ -1,0 +1,17 @@
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.GeneratedMSBuildEditorConfig.editorconfig
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.AssemblyInfoInputs.cache
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.AssemblyInfo.cs
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.csproj.CoreCompileInputs.cache
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.exe
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.deps.json
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.runtimeconfig.json
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.dll
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.pdb
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\Microsoft.Windows.SDK.NET.dll
+d:\offshare\native\windows\OffShareNetHelper\bin\Release\net10.0-windows10.0.19041.0\WinRT.Runtime.dll
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShare.9D5F23AD.Up2Date
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.dll
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\refint\OffShareNetHelper.dll
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.pdb
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\OffShareNetHelper.genruntimeconfig.cache
+d:\offshare\native\windows\OffShareNetHelper\obj\Release\net10.0-windows10.0.19041.0\ref\OffShareNetHelper.dll
