@@ -260,13 +260,36 @@ internal static class Program
 
         await startedTcs.Task;
 
-        // Wait briefly for OS virtual adapter IP assignment
-        IReadOnlyList<object> ifaces = Array.Empty<object>();
+        // Wait for a usable Wi-Fi Direct IPv4 address.
+        List<object> ifaces = new();
+
         for (int attempt = 0; attempt < 20; attempt++)
         {
-            ifaces = GetHotspotInterfaces();
+            ifaces = GetHotspotInterfaces()
+                .Where(x =>
+                {
+                    var json = JsonSerializer.SerializeToElement(x);
+                    var isWfd = json.GetProperty("isWifiDirect").GetBoolean();
+                    var ip = IPAddress.Parse(json.GetProperty("localIp").GetString()!);
+
+                    return isWfd &&
+                           ip.AddressFamily == AddressFamily.InterNetwork &&
+                           !IPAddress.IsLoopback(ip) &&
+                           !ip.ToString().StartsWith("169.254.");
+                })
+                .ToList();
+
             if (ifaces.Any()) break;
+
             await Task.Delay(250);
+        }
+
+        if (ifaces.Count == 0)
+        {
+            StopLegacyHotspot();
+
+            throw new InvalidOperationException(
+                "WFD_NETWORK_NOT_READY: Wi-Fi Direct started, but no usable Wi-Fi Direct IPv4 address was assigned.");
         }
 
         await EmitEventAsync("onHostReady", new { ssid });

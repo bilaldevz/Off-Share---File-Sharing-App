@@ -95,6 +95,7 @@ class UdpDiscoveryResponder {
 
 /// Receiver-side UDP discovery prober targeting hotspot gateway unicast +
 /// directed broadcast simultaneously (SRS §4.14 Interface Discovery).
+
 class UdpDiscoveryProber {
   UdpDiscoveryProber({this.udpPort = 53318});
 
@@ -106,6 +107,7 @@ class UdpDiscoveryProber {
     Duration timeout = const Duration(seconds: 3),
   }) async {
     final nonce = EphemeralCrypto.generateTokenHex(8);
+
     final probeBytes = utf8.encode(
       jsonEncode({
         'type': 'OFFSHARE_DISCOVER',
@@ -114,6 +116,18 @@ class UdpDiscoveryProber {
       }),
     );
 
+    print('[DISCOVERY] Starting discovery');
+    print('[DISCOVERY] Interfaces found: ${interfaces.length}');
+
+    for (final iface in interfaces) {
+      print(
+        '[DISCOVERY] Interface=${iface.interfaceName}, '
+        'IP=${iface.localIp}, '
+        'Gateway=${iface.gatewayIp}, '
+        'Broadcast=${iface.broadcastIp}',
+      );
+    }
+
     final sockets = <RawDatagramSocket>[];
     final found = <String, DiscoveredHost>{};
     final completer = Completer<List<DiscoveredHost>>();
@@ -121,67 +135,168 @@ class UdpDiscoveryProber {
     void collectFromSocket(RawDatagramSocket sock) {
       sock.listen((event) {
         if (event != RawSocketEvent.read) return;
+
         final dg = sock.receive();
         if (dg == null) return;
+
+        print(
+          '[DISCOVERY] UDP packet received from '
+          '${dg.address.address}:${dg.port}',
+        );
+
         try {
           final map = jsonDecode(utf8.decode(dg.data));
+
           if (map is! Map<String, dynamic>) return;
-          if (map['type'] != 'OFFSHARE_HOST' || map['nonce'] != nonce) return;
+
+          print('[DISCOVERY] Received message type: ${map['type']}');
+
+          if (map['type'] != 'OFFSHARE_HOST' || map['nonce'] != nonce) {
+            return;
+          }
+
           final sid = map['sid'] as String?;
           final port = (map['port'] as num?)?.toInt();
+
           if (sid == null || port == null) return;
+
           final key = '${dg.address.address}:$port:$sid';
+
           found[key] = DiscoveredHost(
             hostAddress: dg.address,
             tlsPort: port,
             sessionId: sid,
             hostName: (map['host'] as String?) ?? 'OffShare Device',
-            platform: DevicePlatform.fromWire(map['plat'] as String?),
+            platform: DevicePlatform.fromWire(
+              map['plat'] as String?,
+            ),
           );
+
+          print(
+            '[DISCOVERY] HOST FOUND: '
+            '${dg.address.address}:$port',
+          );
+
           if (!completer.isCompleted) {
-            // Give other interfaces a brief 200ms window, or complete quickly.
-            Future<void>.delayed(const Duration(milliseconds: 200), () {
-              if (!completer.isCompleted) {
-                completer.complete(found.values.toList());
-              }
-            });
+            Future<void>.delayed(
+              const Duration(milliseconds: 200),
+              () {
+                if (!completer.isCompleted) {
+                  completer.complete(found.values.toList());
+                }
+              },
+            );
           }
-        } catch (_) {}
+        } catch (e) {
+          print('[DISCOVERY] Error parsing UDP response: $e');
+        }
       });
     }
 
     try {
-      // Bind per-interface sockets where available so traffic stays on hotspot.
+      // Bind per-interface sockets where available.
       for (final iface in interfaces) {
         final localAddr = InternetAddress.tryParse(iface.localIp);
-        if (localAddr == null) continue;
-        final sock = await RawDatagramSocket.bind(localAddr, 0);
+
+        if (localAddr == null) {
+          print(
+            '[DISCOVERY] Invalid local IP: ${iface.localIp}',
+          );
+          continue;
+        }
+
+        final sock = await RawDatagramSocket.bind(
+          localAddr,
+          0,
+        );
+
         sock.broadcastEnabled = true;
         sockets.add(sock);
         collectFromSocket(sock);
 
+        print(
+          '[DISCOVERY] Socket bound to ${iface.localIp}',
+        );
+
         if (iface.gatewayIp != null) {
-          final gw = InternetAddress.tryParse(iface.gatewayIp!);
-          if (gw != null) sock.send(probeBytes, gw, udpPort);
+          final gw = InternetAddress.tryParse(
+            iface.gatewayIp!,
+          );
+
+          if (gw != null) {
+            final sent = sock.send(
+              probeBytes,
+              gw,
+              udpPort,
+            );
+
+            print(
+              '[DISCOVERY] Sent $sent bytes to gateway '
+              '${gw.address}:$udpPort',
+            );
+          }
         }
+
         if (iface.broadcastIp != null) {
-          final bcast = InternetAddress.tryParse(iface.broadcastIp!);
-          if (bcast != null) sock.send(probeBytes, bcast, udpPort);
+          final bcast = InternetAddress.tryParse(
+            iface.broadcastIp!,
+          );
+
+          if (bcast != null) {
+            final sent = sock.send(
+              probeBytes,
+              bcast,
+              udpPort,
+            );
+
+            print(
+              '[DISCOVERY] Sent $sent bytes to broadcast '
+              '${bcast.address}:$udpPort',
+            );
+          } else {
+            print(
+              '[DISCOVERY] Invalid broadcast address: '
+              '${iface.broadcastIp}',
+            );
+          }
+        } else {
+          print(
+            '[DISCOVERY] No broadcast address for '
+            '${iface.interfaceName}',
+          );
         }
       }
 
       if (extraTargets.isNotEmpty) {
-        final sock = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+        final sock = await RawDatagramSocket.bind(
+          InternetAddress.anyIPv4,
+          0,
+        );
+
         sock.broadcastEnabled = true;
         sockets.add(sock);
         collectFromSocket(sock);
+
         for (final target in extraTargets) {
-          sock.send(probeBytes, target, udpPort);
+          final sent = sock.send(
+            probeBytes,
+            target,
+            udpPort,
+          );
+
+          print(
+            '[DISCOVERY] Sent $sent bytes to extra target '
+            '${target.address}:$udpPort',
+          );
         }
       }
 
       Timer(timeout, () {
         if (!completer.isCompleted) {
+          print(
+            '[DISCOVERY] Timeout. Hosts found: ${found.length}',
+          );
+
           completer.complete(found.values.toList());
         }
       });
@@ -191,6 +306,8 @@ class UdpDiscoveryProber {
       for (final sock in sockets) {
         sock.close();
       }
+
+      print('[DISCOVERY] Sockets closed');
     }
   }
 }
