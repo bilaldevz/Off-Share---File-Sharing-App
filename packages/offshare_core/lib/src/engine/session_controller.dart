@@ -147,7 +147,7 @@ class SessionController {
 
     final sessionId = EphemeralCrypto.generateTokenHex(12);
     final now = DateTime.now().toUtc();
-    final admissionExpires = now.add(_pairingService.admissionTtl);
+
     final certMaterial = EphemeralCrypto.generateSelfSignedP256(
       commonName: 'OffShare-$sessionId',
     );
@@ -168,7 +168,13 @@ class SessionController {
       );
       final actualTlsPort = _tlsServer!.port;
 
-      // 2. Bind UDP discovery responder (53318)
+      // 2. Start platform hotspot (LocalOnlyHotspot / WiFiDirectLegacySettings)
+      final hostInfo = await _networkPlatform.startHost(
+        preferredSsid: preferredSsid ?? 'OffShare-${code.substring(0, 4)}',
+        preferredPassphrase:
+            preferredPassphrase ?? EphemeralCrypto.generateHotspotPassphrase(),
+      );
+      // 3. Bind UDP discovery responder (53318)
       _udpResponder = UdpDiscoveryResponder(
         sessionId: sessionId,
         hostName: hostName,
@@ -178,13 +184,9 @@ class SessionController {
       );
       await _udpResponder!.start();
       final actualUdpPort = _udpResponder!.boundPort;
-
-      // 3. Start platform hotspot (LocalOnlyHotspot / WiFiDirectLegacySettings)
-      final hostInfo = await _networkPlatform.startHost(
-        preferredSsid: preferredSsid ?? 'OffShare-${code.substring(0, 4)}',
-        preferredPassphrase:
-            preferredPassphrase ?? EphemeralCrypto.generateHotspotPassphrase(),
-      );
+      // Start the admission window only after hosting is ready.
+      final admissionExpires =
+          DateTime.now().toUtc().add(_pairingService.admissionTtl);
 
       final secrets = EphemeralSessionSecrets(
         sessionCode: code,
@@ -266,7 +268,8 @@ class SessionController {
     _netEventSub = _networkPlatform.events.listen((event) {
       if (event.type == NativeNetworkEventType.hostStopped ||
           event.type == NativeNetworkEventType.hardwareError) {
-        _log('Host network lost (${event.message ?? event.type.name}); closing.');
+        _log(
+            'Host network lost (${event.message ?? event.type.name}); closing.');
         unawaited(endSession());
       }
     });
@@ -474,7 +477,8 @@ class SessionController {
     }
     final nowEpoch = DateTime.now().toUtc().millisecondsSinceEpoch ~/ 1000;
     if (nowEpoch > qrPayload.expiresAtEpochSec) {
-      throw StateError('This QR code has expired. Ask the sender to refresh it.');
+      throw StateError(
+          'This QR code has expired. Ask the sender to refresh it.');
     }
 
     _activeRole = SessionRole.receiver;
@@ -502,8 +506,7 @@ class SessionController {
         timeout: const Duration(seconds: 10),
         onBadCertificate: (cert) {
           final fp = crypto.sha256.convert(cert.der).toString();
-          return fp.toLowerCase() ==
-              qrPayload.certFingerprintHex.toLowerCase();
+          return fp.toLowerCase() == qrPayload.certFingerprintHex.toLowerCase();
         },
       );
       final peerCert = socket.peerCertificate;
@@ -669,7 +672,8 @@ class SessionController {
         final offerJson = frame.decodeJson();
         final jobId = offerJson['jobId'] as String;
         final senderName = (offerJson['senderName'] as String?) ?? 'Sender';
-        final rawFiles = (offerJson['files'] as List).cast<Map<String, dynamic>>();
+        final rawFiles =
+            (offerJson['files'] as List).cast<Map<String, dynamic>>();
         final files = rawFiles
             .map((m) => FileEntry.fromWireJson(jobId, m))
             .toList()

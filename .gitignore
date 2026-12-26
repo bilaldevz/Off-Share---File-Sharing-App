@@ -1,0 +1,15 @@
+﻿# Dart and Flutter generated files
+**/.dart_tool/
+**/.pub/
+**/build/
+**/coverage/
+
+# Windows/.NET generated files
+**/bin/
+**/obj/
+
+# Android temporary files
+**/.kotlin/
+
+# Packet captures
+*.etl
