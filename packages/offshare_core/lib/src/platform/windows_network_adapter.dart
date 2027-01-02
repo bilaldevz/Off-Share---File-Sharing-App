@@ -158,9 +158,7 @@ class WindowsNetworkAdapter implements NetworkPlatform {
   @override
   Future<void> stopHost() async {
     if (_proc == null) return;
-    try {
-      await _rpc('stopLegacyHotspot');
-    } catch (_) {}
+    await _rpc('stopLegacyHotspot');
   }
 
   @override

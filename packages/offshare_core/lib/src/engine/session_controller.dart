@@ -270,7 +270,11 @@ class SessionController {
           event.type == NativeNetworkEventType.hardwareError) {
         _log(
             'Host network lost (${event.message ?? event.type.name}); closing.');
-        unawaited(endSession());
+        unawaited(
+          endSession().catchError((Object error, StackTrace stackTrace) {
+            _log('Automatic session shutdown failed: $error');
+          }),
+        );
       }
     });
   }
@@ -749,6 +753,8 @@ class SessionController {
   }
 
   Future<void> endSession() async {
+    Object? hostStopError;
+    StackTrace? hostStopStackTrace;
     if (_session != null) {
       _setState(SessionState.closing);
     }
@@ -776,14 +782,24 @@ class SessionController {
     if (_activeRole == SessionRole.sender) {
       try {
         await _networkPlatform.stopHost();
-      } catch (_) {}
+      } catch (error, stackTrace) {
+        hostStopError = error;
+        hostStopStackTrace = stackTrace;
+        _log('Host network shutdown failed: $error');
+      }
     }
 
     _queue.clear();
     _session?.secrets?.dispose();
     _session = null;
-    _activeRole = null;
+    if (hostStopError == null) {
+      _activeRole = null;
+    }
     _setState(SessionState.idle);
+
+    if (hostStopError != null) {
+      Error.throwWithStackTrace(hostStopError, hostStopStackTrace!);
+    }
   }
 
   void _setState(SessionState next) {

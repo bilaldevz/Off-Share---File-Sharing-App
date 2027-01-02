@@ -4,21 +4,21 @@ import 'poc_home.dart';
 import 'theme/offshare_tokens.dart';
 
 void main() {
-  runApp(const OffSharePocApp());
+  runApp(const OffShareApp());
 }
 
-class OffSharePocApp extends StatelessWidget {
-  const OffSharePocApp({super.key});
+class OffShareApp extends StatelessWidget {
+  const OffShareApp({super.key});
 
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'OffShare §4.14 POC',
+      title: 'OffShare',
       debugShowCheckedModeBanner: false,
       theme: OffShareTokens.buildTheme(Brightness.light),
       darkTheme: OffShareTokens.buildTheme(Brightness.dark),
       themeMode: ThemeMode.system,
-      home: const PocHomePage(),
+      home: const OffShareHomePage(),
     );
   }
 }

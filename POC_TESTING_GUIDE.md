@@ -4,11 +4,15 @@ This guide walks through verifying **SRS §4.14** on your physical **Windows 10/
 
 ---
 
-## 1. Automated Verification Already Passing
+## 1. Automated Verification Status
 
-- **Dart Core (`packages/offshare_core`)**: `5/5` tests pass (`dart test`), covering ephemeral ECDSA P-256 TLS 1.3 certs, QR cert pinning, UDP `53318` discovery, `SEC-07` fingerprint verification, chunked SHA-256 verification, `.part` deletion on tamper, collision-safe file naming, 5-attempt lockout, admission expiry/rotation, and 5-receiver FIFO ordering.
-- **Windows Bridge (`native/windows/OffShareNetHelper`)**: Compiled on `.NET 10` (`net10.0-windows10.0.19041.0`) and probed on `Intel(R) Wi-Fi 6 AX201 160MHz` (`wifiPresent=true`, `wifiEnabled=true`, `wifiDirectSupported=true`, `mobileHotspotConflict=false`).
-- **Flutter App (`app/`)**: Analyzed with zero lints and compiled with Kotlin `OffShareNetworkPlugin` (`LocalOnlyHotspot` + `WifiNetworkSpecifier` + `bindProcessToNetwork`) and `OffShareMediaStorePlugin` (`MediaStore.Downloads IS_PENDING=1`).
+Verified on `integration/offshare-main-sync`:
+
+- **Dart Core (`packages/offshare_core`)**: `dart analyze` is clean and `dart test` passes `6/6` tests, covering TLS/QR transfer, UDP/code pairing, tamper cleanup, admission limits, FIFO delivery, and surfaced shutdown failures.
+- **Flutter App (`app/`)**: `flutter analyze --no-pub` is clean and `flutter test --no-pub` passes `1/1` widget test.
+- **Windows Bridge (`native/windows/OffShareNetHelper`)**: `.NET 10` build and framework-dependent publish succeed.
+
+These checks do not establish hardware compatibility or a shippable build. The Android APK build did not complete in this environment, which had less than 60 MB free on `D:`; no Android device was connected. The Flutter Windows build is blocked by missing Windows C++ build tools/SDK and Developer Mode. No physical transfer tests have been completed.
 
 ---
 
@@ -21,27 +25,28 @@ flutter run --no-version-check
 ```
 *(Or install the built APK directly: `adb install build\app\outputs\flutter-apk\app-debug.apk`)*
 
-Tap **Grant Permissions** in the top banner on Android to allow Nearby Wi-Fi Devices (or Location on Android 10–12) and Camera.
+On Android, open **Set up** and tap **Grant permissions** to allow Nearby Wi-Fi Devices (or Location on Android 10–12). Camera permission is optional and is needed only for QR scanning; code joining does not require it.
 
 ---
 
-### Step B: Test 1 — Windows Hosts (`WiFiDirectLegacySettings`) → Android Joins (QR & Code)
+### Step B: Test 1 — Windows Hosts (`WiFiDirectLegacySettings`) → Android Joins (Code)
 1. **Disconnect Windows from the internet / home router** (keep Wi-Fi enabled). Ensure Windows Mobile Hotspot in Windows Settings is **OFF**.
 2. On Windows, start the Windows POC host from `d:\offshare\packages\offshare_core`:
    ```powershell
    dart run bin/win_poc.dart send D:\path\to\any_test_file.zip
    ```
    Confirm startup prints **`=== OFFSHARE WINDOWS HOST READY (<ms>) ===`** in **< 15,000 ms** along with `Wi-Fi SSID`, `Passphrase`, `6-Digit Code`, `Verify Code (SEC-07)`, and `QR JSON`.
-3. **Android QR Join Test**:
-   - On Android, open **Receive (Join)** → tap **Scan Sender QR Code** (or test Code Join manually by connecting Android Wi-Fi to the displayed `OffShare-XXXX` SSID).
-   - Tap **Connect** on Android's mandatory system confirmation dialog.
-   - Verify transfer streams and finishes with **`Downloads/OffShare/<filename>`** verified via SHA-256 (and repeat with **Mobile Data / LTE enabled** on Android to verify `bindProcessToNetwork` prevents routing onto LTE!).
+3. On Android, connect to the displayed `OffShare-XXXX` network in system Wi-Fi settings. Open **Receive files**, enter the Windows **6-Digit Code**, and tap **Discover and pair**.
+4. Confirm the SEC-07 fingerprint matches the Windows sender, pair, and accept the incoming offer.
+5. Verify the file finishes in **`Downloads/OffShare/<filename>`** with SHA-256 verification. Repeat with mobile data enabled to verify the transfer stays on Wi-Fi.
+
+The CLI prints QR JSON but does not render a scannable QR. Test Windows-to-Android QR scanning after the Windows Flutter desktop app can be built and displays its QR code.
 
 ---
 
 ### Step C: Test 2 — Android Hosts (`LocalOnlyHotspot`) → Windows Joins (Code + `SEC-07`)
 1. Disconnect Android from Wi-Fi router (turn on Mobile Data too if testing LTE isolation).
-2. On Android, open **Send (Host)** → tap **+ 256KB Probe File** (or **Pick Local Files**) → tap **Start Hosting**.
+2. On Android, open **Send files** → tap **Browse local files** → choose a test file → tap **Start sharing**.
 3. Record startup time (`PASS < 15s`), **Hotspot SSID**, **Passphrase**, **6-Digit Code**, and **Verify Fingerprint (SEC-07)**.
 4. On Windows:
    - Open Windows Wi-Fi flyout and connect to the Android `OffShare` hotspot SSID + Passphrase (**no internet** is expected).
@@ -55,9 +60,15 @@ Tap **Grant Permissions** in the top banner on Android to allow Nearby Wi-Fi Dev
 
 ---
 
-### What to Record Before Phase 2 (Full 8-Screen UI)
+## Hardware Validation Checklist
+
+- [ ] Android → Android transfer, with internet access disabled
+- [ ] Android → Windows transfer, with internet access disabled
+- [ ] Windows → Android transfer, with internet access disabled
+- [ ] Windows → Windows transfer, with internet access disabled
 - [ ] Windows SoftAP startup time (`< 15s`) & driver stability on your Wi-Fi card
 - [ ] Android `LocalOnlyHotspot` startup time (`< 15s`)
-- [ ] Both `Windows -> Android` and `Android -> Windows` transfers pass with LTE enabled
+- [ ] Transfers pass with mobile data enabled on Android, without routing file data over mobile data
 - [ ] Large file test (`> 500 MB` / `> 2 GB`) stays flat in memory (`Task Manager` / Android Studio Profiler)
 - [ ] Up to 5 simultaneous queued connections tested cleanly
+- [ ] Packaged-build TLS behavior, cancellation, and cleanup verified

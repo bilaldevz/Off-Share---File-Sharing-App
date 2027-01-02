@@ -9,6 +9,7 @@ class _MockNetworkPlatform implements NetworkPlatform {
   final _events = StreamController<NativeNetworkEvent>.broadcast();
   bool hostRunning = false;
   bool joined = false;
+  Object? stopHostFailure;
 
   @override
   Future<NetworkCapabilities> checkCapabilities() async =>
@@ -68,6 +69,7 @@ class _MockNetworkPlatform implements NetworkPlatform {
 
   @override
   Future<void> stopHost() async {
+    if (stopHostFailure != null) throw stopHostFailure!;
     hostRunning = false;
   }
 
@@ -106,7 +108,8 @@ void main() {
     }
   });
 
-  test('Ephemeral P-256 cert + QR join + chunked TLS transfer + collision-safe save',
+  test(
+      'Ephemeral P-256 cert + QR join + chunked TLS transfer + collision-safe save',
       () async {
     final file1 = File('${sourceDir.path}/notes.txt')
       ..writeAsStringSync('OffShare offline test payload!');
@@ -159,9 +162,11 @@ void main() {
       ],
     );
 
-    final parsedQr = PairingPayload.tryParseQr(hostView.qrPayload.encodeQrJson());
+    final parsedQr =
+        PairingPayload.tryParseQr(hostView.qrPayload.encodeQrJson());
     expect(parsedQr, isNotNull);
-    expect(hostView.shortVerificationFingerprint, matches(RegExp(r'^[0-9A-F]{2}(-[0-9A-F]{2}){3}$')));
+    expect(hostView.shortVerificationFingerprint,
+        matches(RegExp(r'^[0-9A-F]{2}(-[0-9A-F]{2}){3}$')));
 
     final offer = await receiver.joinByQr(
       qrPayload: parsedQr!,
@@ -172,7 +177,8 @@ void main() {
     expect(offer.files.length, 2);
 
     final results = await receiver.acceptOfferAndReceive(offer);
-    expect(results.every((r) => r.status == FileTransferStatus.verified), isTrue);
+    expect(
+        results.every((r) => r.status == FileTransferStatus.verified), isTrue);
 
     // Existing file stayed untouched; new file saved as notes (1).txt
     expect(preExisting.readAsStringSync(), 'DO NOT OVERWRITE');
@@ -189,8 +195,10 @@ void main() {
     await receiverNet.dispose();
   });
 
-  test('UDP 53318 discovery + SEC-07 fingerprint + 6-digit code join', () async {
-    final f = File('${sourceDir.path}/hello.dat')..writeAsBytesSync([1, 2, 3, 4, 5]);
+  test('UDP 53318 discovery + SEC-07 fingerprint + 6-digit code join',
+      () async {
+    final f = File('${sourceDir.path}/hello.dat')
+      ..writeAsBytesSync([1, 2, 3, 4, 5]);
     final senderNet = _MockNetworkPlatform();
     final receiverNet = _MockNetworkPlatform();
 
@@ -248,7 +256,52 @@ void main() {
     await receiverNet.dispose();
   });
 
-  test('Tampered stream bytes rejected via SHA-256 and .part file deleted', () async {
+  test('host shutdown errors are surfaced after local session cleanup',
+      () async {
+    final source = File('${sourceDir.path}/shutdown.txt')
+      ..writeAsStringSync('shutdown test');
+    final network = _MockNetworkPlatform();
+    final controller = SessionController(
+      networkPlatform: network,
+      fileSource: const DiskLocalFileSource(),
+      fileStore: DirectorySafeFileStore(destDir),
+    );
+    final host = await controller.startHosting(
+      hostName: 'Sender',
+      platform: DevicePlatform.windows,
+      tlsPort: 0,
+      udpPort: 0,
+      files: [
+        FileEntry(
+          fileId: 'f1',
+          sessionId: 'pending',
+          name: 'shutdown.txt',
+          sizeBytes: await source.length(),
+          order: 0,
+          localSourceRef: source.path,
+        ),
+      ],
+    );
+    network.stopHostFailure = StateError('native stop failed');
+
+    await expectLater(controller.endSession(), throwsA(isA<StateError>()));
+
+    expect(controller.currentSession, isNull);
+    expect(controller.activeRole, SessionRole.sender);
+    expect(host.session.secrets?.sessionCode, isEmpty);
+    expect(network.hostRunning, isTrue);
+
+    network.stopHostFailure = null;
+    await controller.endSession();
+    expect(controller.activeRole, isNull);
+    expect(network.hostRunning, isFalse);
+
+    await controller.dispose();
+    await network.dispose();
+  });
+
+  test('Tampered stream bytes rejected via SHA-256 and .part file deleted',
+      () async {
     final f = File('${sourceDir.path}/integrity.txt')
       ..writeAsStringSync('Authentic content');
     final senderNet = _MockNetworkPlatform();
@@ -277,7 +330,8 @@ void main() {
           name: 'integrity.txt',
           sizeBytes: await f.length(),
           order: 0,
-          sha256: '0000000000000000000000000000000000000000000000000000000000000000',
+          sha256:
+              '0000000000000000000000000000000000000000000000000000000000000000',
           localSourceRef: f.path,
         ),
       ],
@@ -292,7 +346,8 @@ void main() {
     final results = await receiver.acceptOfferAndReceive(offer);
 
     expect(results.single.status, FileTransferStatus.failed);
-    expect(destDir.listSync(), isEmpty); // .part deleted, no corrupt output file!
+    expect(
+        destDir.listSync(), isEmpty); // .part deleted, no corrupt output file!
 
     await sender.dispose();
     await receiver.dispose();
@@ -300,7 +355,8 @@ void main() {
     await receiverNet.dispose();
   });
 
-  test('PairingService enforces 5 wrong code lockout, expiry, rotation, and max 5 receivers',
+  test(
+      'PairingService enforces 5 wrong code lockout, expiry, rotation, and max 5 receivers',
       () {
     final pairing = PairingService(
       admissionTtl: const Duration(minutes: 5),
@@ -397,7 +453,8 @@ void main() {
   });
 
   test('Sequential FIFO delivery across multiple receivers', () async {
-    final f = File('${sourceDir.path}/shared.txt')..writeAsStringSync('FIFO test');
+    final f = File('${sourceDir.path}/shared.txt')
+      ..writeAsStringSync('FIFO test');
     final senderNet = _MockNetworkPlatform();
     final rxNet1 = _MockNetworkPlatform();
     final rxNet2 = _MockNetworkPlatform();
